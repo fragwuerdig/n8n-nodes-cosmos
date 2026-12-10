@@ -26,7 +26,7 @@ The first release uses a short-lived npm token, because npm Trusted Publishing c
 cd n8n-nodes-cosmos
 git checkout main            # create it if needed: git checkout -b main
 git merge --ff-only feat/cosmos-node
-gh repo create <owner>/n8n-nodes-cosmos --public --source . --remote origin --push
+gh repo create fragwuerdig/n8n-nodes-cosmos --public --source . --remote origin --push
 ```
 
 Then, in the GitHub repo settings:
@@ -39,17 +39,17 @@ Then, in the GitHub repo settings:
 npm checks provenance against `repository.url`. It must point to the exact GitHub repo that runs the workflow, or the publish is rejected.
 
 ```json
-"homepage": "https://github.com/<owner>/n8n-nodes-cosmos#readme",
+"homepage": "https://github.com/fragwuerdig/n8n-nodes-cosmos#readme",
 "repository": {
   "type": "git",
-  "url": "git+https://github.com/<owner>/n8n-nodes-cosmos.git"
+  "url": "git+https://github.com/fragwuerdig/n8n-nodes-cosmos.git"
 },
 "bugs": {
-  "url": "https://github.com/<owner>/n8n-nodes-cosmos/issues"
+  "url": "https://github.com/fragwuerdig/n8n-nodes-cosmos/issues"
 }
 ```
 
-Also replace `<owner>` in the README's Docker example. Then commit and push:
+Also replace `fragwuerdig` in the README's Docker example. Then commit and push:
 
 ```sh
 npm run lint
@@ -78,7 +78,7 @@ Notes:
 ## 4. Add the NPM_TOKEN secret
 
 ```sh
-gh secret set NPM_TOKEN --repo <owner>/n8n-nodes-cosmos
+gh secret set NPM_TOKEN --repo fragwuerdig/n8n-nodes-cosmos
 # paste the token when prompted
 ```
 
@@ -107,7 +107,7 @@ It does **not** publish locally. Never run `npm publish` or `npm run release -- 
 The pushed tag starts **Publish** in GitHub Actions. Watch it:
 
 ```sh
-gh run watch --repo <owner>/n8n-nodes-cosmos
+gh run watch --repo fragwuerdig/n8n-nodes-cosmos
 ```
 
 Then check the result:
@@ -119,11 +119,11 @@ Then check the result:
 ## 6. Switch to Trusted Publishing and delete the token
 
 1. On npmjs.com, open the package's **Settings → Trusted Publisher → GitHub Actions** and enter:
-   - Organization or user: `<owner>`
+   - Organization or user: `fragwuerdig`
    - Repository: `n8n-nodes-cosmos`
    - Workflow filename: `publish.yml`
    - Environment: empty
-2. Delete the secret: `gh secret delete NPM_TOKEN --repo <owner>/n8n-nodes-cosmos`.
+2. Delete the secret: `gh secret delete NPM_TOKEN --repo fragwuerdig/n8n-nodes-cosmos`.
 3. **Revoke the token** on npmjs.com → Access Tokens.
 4. In the package's **Settings → Publishing access**, choose **"Require two-factor authentication and disallow tokens"**. Trusted Publishing keeps working, because the setting only affects token logins.
 5. Cut the next release soon, e.g. a docs-only patch. That checks the OIDC path works without the secret. npm expects a new trusted publisher configuration to complete its first publish within about 2 days.

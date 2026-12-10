@@ -75,7 +75,7 @@ FROM node:22-alpine AS cosmos
 ARG COSMOS_VERSION=0.1.0
 RUN apk add --no-cache git
 WORKDIR /src
-RUN git clone --depth 1 --branch "${COSMOS_VERSION}" https://github.com/<owner>/n8n-nodes-cosmos.git . \
+RUN git clone --depth 1 --branch "v${COSMOS_VERSION}" https://github.com/fragwuerdig/n8n-nodes-cosmos.git . \
  && npm ci --ignore-scripts \
  && npm run build \
  && npm ci --omit=dev --ignore-scripts \
