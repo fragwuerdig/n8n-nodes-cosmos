@@ -2,7 +2,7 @@
 
 How the release works:
 
-1. Releases are published to npm by `.github/workflows/publish.yml`. The workflow runs when a version tag (`*.*.*`, e.g. `0.1.0`, no `v` prefix) is pushed.
+1. Releases are published to npm by `.github/workflows/publish.yml`. The workflow runs when a version tag with `v` prefix (`v*.*.*`, e.g. `v0.1.0`, `v0.1.0-rc.0`) is pushed. The tag must equal `v` + the `version` in `package.json`; pre-releases (`-rc.N`) are published under the npm dist-tag `rc`, not `latest`.
 2. The workflow runs `npm ci`, then `npm test`, then `npm run release`.
 3. In CI, `n8n-node release` runs lint and build, then `npm publish` with `NPM_CONFIG_PROVENANCE=true`.
 
@@ -100,7 +100,7 @@ npm run release
 2. Runs `npm run lint && npm run build`.
 3. Asks for the version. For the first release, keep **0.1.0**: choose the current version or "Other" and enter `0.1.0`. Choosing "patch" would make it 0.1.1.
 4. **Regenerates `CHANGELOG.md` with `npx auto-changelog -p`** from the git history (commit messages and tags). Any hand-written content in that file is overwritten. That is why `CHANGELOG.md` only holds a short header. Write meaningful commit messages, because they become the changelog.
-5. Commits, tags `0.1.0`, pushes, and creates a GitHub release.
+5. Commits, tags `v0.1.0` (tag format from `.release-it.json`), pushes, and creates a GitHub release.
 
 It does **not** publish locally. Never run `npm publish` or `npm run release -- --publish` yourself: a local publish has no provenance, and `prepublishOnly` blocks plain `npm publish` anyway.
 

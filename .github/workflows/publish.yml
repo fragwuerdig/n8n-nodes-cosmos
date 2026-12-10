@@ -39,9 +39,9 @@
 #
 # ─── TAG CONVENTION ────────────────────────────────────────────────────────────
 #
-# This workflow triggers on tags matching "*.*.*" (e.g. 0.2.0).
-# If you prefer tags with a "v" prefix (e.g. v0.2.0), change the filter to:
-#   tags: ['v*.*.*']
+# This workflow triggers on tags with a "v" prefix ("v*.*.*", e.g. v0.2.0,
+# v0.1.0-rc.0). `npm run release` creates such tags via .release-it.json
+# (git.tagName "v${version}").
 #
 # ─── RELEASE PROCESS ───────────────────────────────────────────────────────────
 #
@@ -57,9 +57,8 @@ name: Publish
 on:
   push:
     tags:
-      # Matches 0.1.0, 1.2.3, 2.0.0-rc.1, etc.
-      # See "TAG CONVENTION" above if you prefer tags with a "v" prefix.
-      - '*.*.*'
+      # Release tags carry a "v" prefix: v0.1.0, v1.2.3, v0.1.0-rc.0, …
+      - 'v*.*.*'
 
 jobs:
   publish:
@@ -88,14 +87,14 @@ jobs:
         run: 'npm test'
 
       - name: Check tag and choose npm dist-tag
-        # The git tag must equal package.json "version". Pre-releases (e.g. 0.1.0-rc.0) are
+        # The git tag must equal "v" + package.json "version". Pre-releases (e.g. 0.1.0-rc.0) are
         # published under their pre-release id as dist-tag (here: "rc"), never as "latest";
         # npm refuses to publish a pre-release without an explicit --tag anyway.
         id: dist
         run: |
           VERSION=$(node -p "require('./package.json').version")
-          if [ "$GITHUB_REF_NAME" != "$VERSION" ]; then
-            echo "Tag $GITHUB_REF_NAME does not match package.json version $VERSION" >&2
+          if [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match package.json version v$VERSION" >&2
             exit 1
           fi
           case "$VERSION" in
