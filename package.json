@@ -1,0 +1,58 @@
+{
+    "name": "n8n-nodes-cosmos",
+    "version": "0.1.0",
+    "description": "n8n community node for Cosmos SDK chains (Terra Classic, Terra 2, Osmosis, Cosmos Hub): send native/CW20 tokens, execute and query CosmWasm contracts with per-chain amount limits.",
+    "license": "MIT",
+    "keywords": [
+        "n8n-community-node-package",
+        "cosmos",
+        "cosmwasm",
+        "terra-classic",
+        "terra",
+        "osmosis",
+        "cw20"
+    ],
+    "author": {
+        "name": "Till Ziegler",
+        "email": "dev@luncgoblins.com"
+    },
+    "scripts": {
+        "build": "n8n-node build",
+        "build:watch": "tsc --watch",
+        "dev": "n8n-node dev",
+        "lint": "n8n-node lint",
+        "lint:fix": "n8n-node lint --fix",
+        "release": "n8n-node release",
+        "prepublishOnly": "n8n-node prerelease",
+        "test": "vitest run"
+    },
+    "files": [
+        "dist"
+    ],
+    "n8n": {
+        "n8nNodesApiVersion": 1,
+        "strict": false,
+        "credentials": [],
+        "nodes": []
+    },
+    "devDependencies": {
+        "@n8n/node-cli": "1.5.5",
+        "eslint": "9.32.0",
+        "prettier": "3.6.2",
+        "release-it": "^21.1.0",
+        "typescript": "5.9.2",
+        "vitest": "^5.1.2"
+    },
+    "peerDependencies": {
+        "n8n-workflow": "*"
+    },
+    "engines": {
+        "node": ">=22.12"
+    },
+    "dependencies": {
+        "@cosmjs/cosmwasm": "0.39.0",
+        "@cosmjs/crypto": "0.39.0",
+        "@cosmjs/proto-signing": "0.39.0",
+        "@cosmjs/stargate": "0.39.0"
+    }
+}
