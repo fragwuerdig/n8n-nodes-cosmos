@@ -87,6 +87,24 @@ jobs:
       - name: Run tests
         run: 'npm test'
 
+      - name: Check tag and choose npm dist-tag
+        # The git tag must equal package.json "version". Pre-releases (e.g. 0.1.0-rc.0) are
+        # published under their pre-release id as dist-tag (here: "rc"), never as "latest";
+        # npm refuses to publish a pre-release without an explicit --tag anyway.
+        id: dist
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          if [ "$GITHUB_REF_NAME" != "$VERSION" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match package.json version $VERSION" >&2
+            exit 1
+          fi
+          case "$VERSION" in
+            *-*) TAG=$(echo "$VERSION" | sed -E 's/^[^-]+-([A-Za-z]+).*/\1/') ;;
+            *) TAG=latest ;;
+          esac
+          echo "Publishing $VERSION with dist-tag $TAG"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
       - name: Release
         # Publishes to npm with a provenance attestation (requires id-token: write above).
         # Lint and build run automatically as part of the release process.
@@ -100,3 +118,4 @@ jobs:
           npm run release
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_CONFIG_TAG: ${{ steps.dist.outputs.tag }}
