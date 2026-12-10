@@ -71,7 +71,7 @@ export class CosmosWalletApi implements ICredentialType {
 			type: 'json',
 			default: '[]',
 			description:
-				'Additional chains, each a full definition; they appear in the node\'s chain list. Example: [{"chainId": "rebel-2", "name": "Terra Classic Testnet", "prefix": "terra", "coinType": 330, "feeDenom": "uluna", "gasPrice": "28.325", "rpc": "https://rpc.example.com", "rest": "https://lcd.example.com"}].',
+				'Additional chains, each a full definition; they appear in the node\'s chain list. Example: [{"chainId": "rebel-2", "name": "Terra Classic Testnet", "prefix": "terra", "coinType": 330, "feeDenom": "uluna", "gasPrice": "28.325", "gasPriceSource": "terraClassicTax", "rpc": "https://rpc.example.com", "rest": "https://lcd.example.com"}]. gasPriceSource: static (default), terraClassicTax, osmosisEip1559 or cosmosFeemarket.',
 		},
 		{
 			displayName: 'Agent Contract Allowlist',

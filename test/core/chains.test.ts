@@ -100,6 +100,13 @@ describe('resolveChain', () => {
 		expect(chain).toMatchObject({ ...customChain, gasPriceSource: 'static', isCustom: true });
 	});
 
+	it('a custom chain can use the Terra Classic tax price source (testnet rebel-2)', () => {
+		const settings = parseWalletSettings({
+			customChains: [{ ...customChain, gasPriceSource: 'terraClassicTax' }],
+		});
+		expect(resolveChain('custom:rebel-2', settings).gasPriceSource).toBe('terraClassicTax');
+	});
+
 	it('applies overrides to custom chains too', () => {
 		const settings = parseWalletSettings({
 			customChains: [customChain],

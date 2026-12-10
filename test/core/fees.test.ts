@@ -46,6 +46,7 @@ function chain(key: string): ResolvedChain {
 			coinType: 118,
 			feeDenom: 'ufoo',
 			gasPrice: '0.0025',
+			gasPriceSource: 'static',
 			rpc: 'https://rpc.example.com',
 			rest: 'https://lcd.example.com/',
 		},

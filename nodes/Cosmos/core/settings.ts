@@ -54,9 +54,23 @@ export interface CustomChain {
 	feeDenom: string;
 	/** Decimal string, price per gas unit in `feeDenom`. */
 	gasPrice: string;
+	/**
+	 * Where the gas price comes from. Defaults to 'static' (uses `gasPrice`). Set
+	 * 'terraClassicTax' for Terra Classic networks (e.g. testnet rebel-2) so the burn tax
+	 * path is used; the live sources ignore `gasPrice` except as documentation.
+	 */
+	gasPriceSource: CustomGasPriceSource;
 	rpc: string;
 	rest: string;
 }
+
+export const CUSTOM_GAS_PRICE_SOURCES = [
+	'static',
+	'terraClassicTax',
+	'osmosisEip1559',
+	'cosmosFeemarket',
+] as const;
+export type CustomGasPriceSource = (typeof CUSTOM_GAS_PRICE_SOURCES)[number];
 
 export interface WalletSettings {
 	accountIndex: number;
@@ -252,6 +266,7 @@ const CUSTOM_CHAIN_KEYS = [
 	'coinType',
 	'feeDenom',
 	'gasPrice',
+	'gasPriceSource',
 	'rpc',
 	'rest',
 ] as const;
@@ -317,6 +332,19 @@ function parseCustomChains(raw: unknown): CustomChain[] {
 			);
 		}
 
+		const gasPriceSourceRaw = obj.gasPriceSource ?? 'static';
+		if (
+			typeof gasPriceSourceRaw !== 'string' ||
+			!(CUSTOM_GAS_PRICE_SOURCES as readonly string[]).includes(gasPriceSourceRaw)
+		) {
+			throw new SettingsError(
+				field,
+				childPath(path, 'gasPriceSource'),
+				`expected one of ${CUSTOM_GAS_PRICE_SOURCES.join(', ')}`,
+			);
+		}
+		const gasPriceSource = gasPriceSourceRaw as CustomGasPriceSource;
+
 		return {
 			chainId,
 			name: obj.name === undefined ? chainId : requireString(field, path, obj.name, 'name'),
@@ -324,6 +352,7 @@ function parseCustomChains(raw: unknown): CustomChain[] {
 			coinType,
 			feeDenom,
 			gasPrice: gasPrice.trim(),
+			gasPriceSource,
 			rpc: parseUrl(field, childPath(path, 'rpc'), obj.rpc),
 			rest: parseUrl(field, childPath(path, 'rest'), obj.rest),
 		};

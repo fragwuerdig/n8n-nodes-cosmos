@@ -261,14 +261,14 @@ describe('helpers', () => {
 		expect(computeTxHash(bytes)).toMatch(/^[0-9A-F]{64}$/);
 	});
 
-	it('detects reverse_charge by event type or attribute key', () => {
-		expect(hasReverseCharge([{ type: 'reverse_charge', attributes: [] }])).toBe(true);
-		expect(
-			hasReverseCharge([{ type: 'tax', attributes: [{ key: 'reverse_charge', value: '1' }] }]),
-		).toBe(true);
-		expect(
-			hasReverseCharge([{ type: 'transfer', attributes: [{ key: 'amount', value: '1' }] }]),
-		).toBe(false);
+	it('detects reverse_charge only when the attribute value is "true"', () => {
+		const tax = (value: string) => [
+			{ type: 'tax_payment', attributes: [{ key: 'reverse_charge', value }] },
+		];
+		expect(hasReverseCharge(tax('true'))).toBe(true);
+		expect(hasReverseCharge(tax('false'))).toBe(false);
+		expect(hasReverseCharge([{ type: 'reverse_charge', attributes: [] }])).toBe(false);
+		expect(hasReverseCharge([])).toBe(false);
 	});
 });
 
@@ -408,14 +408,23 @@ describe('runTransaction: happy paths', () => {
 		expect(chain.calls.broadcastAndWait).not.toHaveBeenCalled();
 	});
 
-	it('a reverse_charge event sets reverseCharge: true', async () => {
+	it('a tax_payment event with reverse_charge=true sets reverseCharge: true', async () => {
 		const chain = new FakeChain();
 		chain.events = [
 			{ type: 'transfer', attributes: [] },
-			{ type: 'reverse_charge', attributes: [{ key: 'amount', value: '15000uluna' }] },
+			{ type: 'tax_payment', attributes: [{ key: 'reverse_charge', value: 'true' }] },
 		];
 		const result = await runTransaction(sendRequest(), depsFor(chain));
 		expect(result.reverseCharge).toBe(true);
+	});
+
+	it('a tax_payment event with reverse_charge=false keeps reverseCharge: false', async () => {
+		const chain = new FakeChain();
+		chain.events = [
+			{ type: 'tax_payment', attributes: [{ key: 'reverse_charge', value: 'false' }] },
+		];
+		const result = await runTransaction(sendRequest(), depsFor(chain));
+		expect(result.reverseCharge).toBe(false);
 	});
 
 	it('Terra Classic: burn tax on bank sends is added to the fee', async () => {

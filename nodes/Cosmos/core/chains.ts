@@ -116,7 +116,7 @@ export function resolveChain(chainKey: string, settings: WalletSettings): Resolv
 				`Custom chain "${chainId}" is not defined in the credential's Custom Chains field`,
 			);
 		}
-		base = { ...custom, gasPriceSource: 'static' };
+		base = { ...custom };
 		isCustom = true;
 	} else {
 		throw new ChainConfigError(`Unknown chain "${chainKey}"`);

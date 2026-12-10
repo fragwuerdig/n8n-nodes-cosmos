@@ -232,10 +232,16 @@ export function computeTxHash(txBytes: Uint8Array): string {
 	return Buffer.from(sha256(txBytes)).toString('hex').toUpperCase();
 }
 
-/** True if an event has type `reverse_charge` or any attribute with key `reverse_charge`. */
+/**
+ * True if the chain reports a reverse charge. classic-terra/core (x/tax keeper) emits a
+ * `tax_payment` event with attribute `reverse_charge` on taxed txs, set to "true" only when
+ * the tax was deducted from the sent amount; "false" otherwise. So the value must be checked.
+ */
 export function hasReverseCharge(events: readonly TxEvent[]): boolean {
-	return events.some(
-		(e) => e.type === 'reverse_charge' || e.attributes.some((a) => a.key === 'reverse_charge'),
+	return events.some((e) =>
+		e.attributes.some(
+			(a) => a.key === 'reverse_charge' && String(a.value).trim().toLowerCase() === 'true',
+		),
 	);
 }
 

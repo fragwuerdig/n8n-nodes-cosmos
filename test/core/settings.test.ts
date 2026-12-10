@@ -78,12 +78,25 @@ describe('parseWalletSettings', () => {
 				},
 				feeCaps: { 'columbus-5': { uluna: '50000000' } },
 				endpointOverrides: { 'columbus-5': { rpc: 'https://rpc.example.com', coinType: 118 } },
-				customChains: [validCustomChain],
+				customChains: [{ ...validCustomChain, gasPriceSource: 'static' }],
 				agentContractAllowlist: {
 					'columbus-5': ['terra14hj2tavq8fpesdwxxcu44rty3hh90vhujrvcmstl4zr3txmfvw9ssrc8au'],
 				},
 				allowPrivateEndpoints: true,
 			});
+		});
+
+		it('accepts gasPriceSource terraClassicTax on a custom chain (e.g. rebel-2)', () => {
+			const settings = parseWalletSettings({
+				customChains: [{ ...validCustomChain, gasPriceSource: 'terraClassicTax' }],
+			});
+			expect(settings.customChains[0].gasPriceSource).toBe('terraClassicTax');
+		});
+
+		it('rejects an unknown gasPriceSource with the JSON path', () => {
+			expect(() =>
+				parseWalletSettings({ customChains: [{ ...validCustomChain, gasPriceSource: 'auto' }] }),
+			).toThrow(/gasPriceSource/);
 		});
 
 		it('accepts already-parsed objects', () => {
