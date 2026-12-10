@@ -9,7 +9,7 @@ import {
 	type SmartQuery,
 } from '../../nodes/Cosmos/core/cw20';
 
-const TOKEN = 'terra1x46rqay4d3cssq8gxxvqz8xt6nwlz4td20k38v';
+const CW20_CONTRACT = 'terra1x46rqay4d3cssq8gxxvqz8xt6nwlz4td20k38v';
 const DEX = 'terra1ccxwgew8aup6fysd7eafjzjz6hw89n40h273sgu3pl4lxrajnk5st2hvfh';
 
 const TOKEN_INFO = {
@@ -42,15 +42,17 @@ const UNKNOWN_VARIANT_ERRORS = [
 describe('detectCw20', () => {
 	it('AE4: a valid token_info response identifies a CW20 contract', async () => {
 		const query = answering(TOKEN_INFO);
-		await expect(detectCw20(query, 'columbus-5', TOKEN, createCw20Cache())).resolves.toBe(true);
-		expect(query).toHaveBeenCalledWith(TOKEN, { token_info: {} });
+		await expect(detectCw20(query, 'columbus-5', CW20_CONTRACT, createCw20Cache())).resolves.toBe(
+			true,
+		);
+		expect(query).toHaveBeenCalledWith(CW20_CONTRACT, { token_info: {} });
 	});
 
 	it('treats a CW20 response without name as CW20 (fail toward rejection)', async () => {
 		const { name: _omit, ...noName } = TOKEN_INFO;
 		void _omit;
 		await expect(
-			detectCw20(answering(noName), 'columbus-5', TOKEN, createCw20Cache()),
+			detectCw20(answering(noName), 'columbus-5', CW20_CONTRACT, createCw20Cache()),
 		).resolves.toBe(true);
 	});
 
@@ -71,16 +73,16 @@ describe('detectCw20', () => {
 	it('caches a CW20 result', async () => {
 		const cache = createCw20Cache();
 		const query = answering(TOKEN_INFO);
-		await detectCw20(query, 'columbus-5', TOKEN, cache);
-		await detectCw20(query, 'columbus-5', TOKEN, cache);
+		await detectCw20(query, 'columbus-5', CW20_CONTRACT, cache);
+		await detectCw20(query, 'columbus-5', CW20_CONTRACT, cache);
 		expect(query).toHaveBeenCalledTimes(1);
 	});
 
 	it('does not share cache entries between chain IDs or contracts', async () => {
 		const cache = createCw20Cache();
 		const query = answering(TOKEN_INFO);
-		await detectCw20(query, 'columbus-5', TOKEN, cache);
-		await detectCw20(query, 'rebel-2', TOKEN, cache);
+		await detectCw20(query, 'columbus-5', CW20_CONTRACT, cache);
+		await detectCw20(query, 'rebel-2', CW20_CONTRACT, cache);
 		await detectCw20(query, 'columbus-5', DEX, cache);
 		expect(query).toHaveBeenCalledTimes(3);
 	});
@@ -152,13 +154,13 @@ describe('assertNotCw20ForExecute', () => {
 		const err = await assertNotCw20ForExecute(
 			answering(TOKEN_INFO),
 			'columbus-5',
-			TOKEN,
+			CW20_CONTRACT,
 			createCw20Cache(),
 		).catch((e: unknown) => e);
 		expect(err).toBeInstanceOf(Cw20TargetError);
 		expect((err as Error).message).toContain('CW20 Send');
 		expect((err as Error).message).toContain('Execute with CW20');
-		expect((err as Error).message).toContain(TOKEN);
+		expect((err as Error).message).toContain(CW20_CONTRACT);
 	});
 
 	it('passes for a non-CW20 contract', async () => {
