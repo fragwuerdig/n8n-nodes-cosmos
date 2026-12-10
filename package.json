@@ -1,6 +1,6 @@
 {
     "name": "n8n-nodes-cosmos",
-    "version": "0.1.0",
+    "version": "0.1.0-rc.0",
     "description": "n8n community node for Cosmos SDK chains (Terra Classic, Terra 2, Osmosis, Cosmos Hub): send native/CW20 tokens, execute and query CosmWasm contracts with per-chain amount limits.",
     "license": "MIT",
     "keywords": [
