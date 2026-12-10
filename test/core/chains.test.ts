@@ -132,6 +132,39 @@ describe('resolveChain', () => {
 	);
 });
 
+describe('resolveChain — coin type precedence', () => {
+	it('uses the chain default when the credential has no coin type', () => {
+		const settings = parseWalletSettings({});
+		expect(resolveChain('terraClassic', settings).coinType).toBe(330);
+		expect(resolveChain('osmosis', settings).coinType).toBe(118);
+	});
+
+	it('applies the credential-wide coin type to every chain', () => {
+		const settings = parseWalletSettings({ coinType: '118' });
+		expect(resolveChain('terraClassic', settings).coinType).toBe(118);
+		expect(resolveChain('terra2', settings).coinType).toBe(118);
+		expect(resolveChain('osmosis', settings).coinType).toBe(118);
+	});
+
+	it('lets a per-chain override win over the credential-wide coin type', () => {
+		const settings = parseWalletSettings({
+			coinType: '118',
+			endpointOverrides: { 'columbus-5': { coinType: 330 } },
+		});
+		expect(resolveChain('terraClassic', settings).coinType).toBe(330);
+		expect(resolveChain('terra2', settings).coinType).toBe(118);
+	});
+
+	it('applies the credential-wide coin type to custom chains too', () => {
+		const settings = parseWalletSettings({
+			coinType: 'custom',
+			customCoinType: 529,
+			customChains: [customChain],
+		});
+		expect(resolveChain('custom:rebel-2', settings).coinType).toBe(529);
+	});
+});
+
 describe('isNonPublicIp', () => {
 	it.each([
 		'127.0.0.1',

@@ -7,6 +7,8 @@
 /** Machine names of the credential fields handled here (see CosmosWalletApi.credentials.ts). */
 export type SettingsField =
 	| 'accountIndex'
+	| 'coinType'
+	| 'customCoinType'
 	| 'limits'
 	| 'feeCaps'
 	| 'endpointOverrides'
@@ -16,6 +18,8 @@ export type SettingsField =
 
 export const SETTINGS_FIELD_LABELS: Record<SettingsField, string> = {
 	accountIndex: 'Account Index',
+	coinType: 'Coin Type',
+	customCoinType: 'Custom Coin Type',
 	limits: 'Limits',
 	feeCaps: 'Fee Caps',
 	endpointOverrides: 'Endpoint Overrides',
@@ -74,6 +78,12 @@ export type CustomGasPriceSource = (typeof CUSTOM_GAS_PRICE_SOURCES)[number];
 
 export interface WalletSettings {
 	accountIndex: number;
+	/**
+	 * Credential-wide coin type for the HD path. Undefined means "chain default" (330 for
+	 * Terra, 118 for Osmosis/Cosmos Hub, or the custom chain's value). A per-chain
+	 * `endpointOverrides[chainId].coinType` takes precedence over this value.
+	 */
+	coinType?: number;
 	limits: AmountMap;
 	feeCaps: AmountMap;
 	endpointOverrides: Record<string, EndpointOverride>;
@@ -379,6 +389,22 @@ function parseAllowlist(raw: unknown): Record<string, string[]> {
 	return result;
 }
 
+/**
+ * Credential "Coin Type" option: 'default' (or empty) → chain default; '330' / '118' →
+ * that value; 'custom' → the "Custom Coin Type" number field.
+ */
+function parseCoinType(mode: unknown, custom: unknown): number | undefined {
+	if (mode === undefined || mode === null || mode === '' || mode === 'default') return undefined;
+	if (mode === 'custom') {
+		if (custom === undefined || custom === null || custom === '') {
+			throw new SettingsError('customCoinType', '$', 'missing required value');
+		}
+		return parseIndex('customCoinType', '$', custom, 'Custom coin type');
+	}
+	if (mode === '330' || mode === '118' || mode === 330 || mode === 118) return Number(mode);
+	throw new SettingsError('coinType', '$', 'expected "default", "330", "118" or "custom"');
+}
+
 function parseBoolean(field: SettingsField, raw: unknown): boolean {
 	if (raw === undefined || raw === null) return false;
 	if (typeof raw !== 'boolean') throw new SettingsError(field, '$', 'expected true or false');
@@ -392,6 +418,10 @@ export function parseWalletSettings(raw: RawSettings): WalletSettings {
 			raw.accountIndex === undefined || raw.accountIndex === null || raw.accountIndex === ''
 				? 0
 				: parseIndex('accountIndex', '$', raw.accountIndex, 'Account index'),
+		...(() => {
+			const coinType = parseCoinType(raw.coinType, raw.customCoinType);
+			return coinType === undefined ? {} : { coinType };
+		})(),
 		limits: parseAmountMap('limits', raw.limits),
 		feeCaps: parseAmountMap('feeCaps', raw.feeCaps),
 		endpointOverrides: parseEndpointOverrides(raw.endpointOverrides),

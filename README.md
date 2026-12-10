@@ -109,6 +109,8 @@ The credential is checked strictly:
 |---|---|---|---|
 | Mnemonic | password | – | BIP39 seed phrase (12–24 words). Whitespace and line breaks are normalised. |
 | Account Index | number | `0` | Last segment of the HD path (see [HD path](#hd-path-and-account-index)) |
+| Coin Type | options | Chain Default | `Chain Default`, `330 (Terra)`, `118 (Cosmos Hub, Osmosis, …)` or `Custom`; applies to every chain used with this credential |
+| Custom Coin Type | number | `118` | Only when Coin Type is `Custom` |
 | Limits | JSON | `{}` | Maximum amount **per transaction** per chain ID and token. Missing entry = denied. |
 | Fee Caps | JSON | `{}` | Maximum fee (gas + tax) per transaction per chain ID and fee coin denom. Missing entry = denied. |
 | Endpoint Overrides | JSON | `{}` | Replace RPC/REST URLs or the coin type per chain ID |
@@ -398,7 +400,10 @@ The node derives keys with:
 m/44'/<coinType>'/0'/0/<accountIndex>
 ```
 
-- `coinType` comes from the chain: 330 for Terra Classic and Terra 2, 118 for Osmosis and Cosmos Hub. Endpoint Overrides or Custom Chains can change it.
+- `coinType` comes from the chain by default: 330 for Terra Classic and Terra 2, 118 for Osmosis and Cosmos Hub (custom chains: their own `coinType`).
+  - The credential's **Coin Type** field replaces it for every chain (e.g. `118` to match an old Terra Classic wallet created with coin type 118).
+  - A per-chain `coinType` in **Endpoint Overrides** wins over the credential-wide value.
+  - Precedence: Endpoint Overrides (per chain) > Coin Type (credential) > chain default.
 - `accountIndex` is the credential's **Account Index**, the last path segment.
 
 | Tool | Equivalent |

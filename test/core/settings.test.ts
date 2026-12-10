@@ -298,3 +298,39 @@ describe('parseWalletSettings', () => {
 		});
 	});
 });
+
+describe('parseWalletSettings — coin type', () => {
+	it('defaults to the chain default (undefined) when not set or "default"', () => {
+		expect(parseWalletSettings({}).coinType).toBeUndefined();
+		expect(parseWalletSettings({ coinType: 'default' }).coinType).toBeUndefined();
+		expect(parseWalletSettings({ coinType: '' }).coinType).toBeUndefined();
+	});
+
+	it('accepts 330 and 118', () => {
+		expect(parseWalletSettings({ coinType: '330' }).coinType).toBe(330);
+		expect(parseWalletSettings({ coinType: '118' }).coinType).toBe(118);
+	});
+
+	it('uses the custom coin type when mode is "custom"', () => {
+		expect(parseWalletSettings({ coinType: 'custom', customCoinType: 529 }).coinType).toBe(529);
+	});
+
+	it('rejects custom mode without a value or with an invalid value', () => {
+		expect(() => parseWalletSettings({ coinType: 'custom' })).toThrow(/Custom Coin Type/);
+		expect(() => parseWalletSettings({ coinType: 'custom', customCoinType: -1 })).toThrow(
+			/Custom Coin Type/,
+		);
+		expect(() => parseWalletSettings({ coinType: 'custom', customCoinType: 1.5 })).toThrow(
+			/Custom Coin Type/,
+		);
+	});
+
+	it('rejects unknown modes', () => {
+		expect(() => parseWalletSettings({ coinType: '60' })).toThrow(/Coin Type/);
+	});
+
+	it('ignores customCoinType unless mode is "custom"', () => {
+		expect(parseWalletSettings({ coinType: '330', customCoinType: 118 }).coinType).toBe(330);
+		expect(parseWalletSettings({ customCoinType: 118 }).coinType).toBeUndefined();
+	});
+});

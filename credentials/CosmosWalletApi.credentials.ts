@@ -42,6 +42,33 @@ export class CosmosWalletApi implements ICredentialType {
 				"Last segment of the HD path m/44'/<coinType>'/0'/0/<index>, as used by Station and terrad --index",
 		},
 		{
+			displayName: 'Coin Type',
+			name: 'coinType',
+			type: 'options',
+			options: [
+				{
+					name: 'Chain Default',
+					value: 'default',
+					description: '330 for Terra Classic / Terra 2, 118 for Osmosis / Cosmos Hub',
+				},
+				{ name: '330 (Terra)', value: '330' },
+				{ name: '118 (Cosmos Hub, Osmosis, Most Cosmos Chains)', value: '118' },
+				{ name: 'Custom', value: 'custom' },
+			],
+			default: 'default',
+			description:
+				"Second segment of the HD path m/44'/<coinType>'/0'/0/<index>. Applies to every chain used with this credential; a per-chain coinType in Endpoint Overrides wins. Only change it to match an existing wallet created with a non-default coin type (e.g. an old Terra Classic wallet on 118).",
+		},
+		{
+			displayName: 'Custom Coin Type',
+			name: 'customCoinType',
+			type: 'number',
+			typeOptions: { minValue: 0, numberPrecision: 0 },
+			default: 118,
+			displayOptions: { show: { coinType: ['custom'] } },
+			description: 'SLIP-44 coin type used in the HD path',
+		},
+		{
 			displayName: 'Limits',
 			name: 'limits',
 			type: 'json',

@@ -129,7 +129,8 @@ export function resolveChain(chainKey: string, settings: WalletSettings): Resolv
 		...base,
 		rpc: override?.rpc ?? base.rpc,
 		rest: override?.rest ?? base.rest,
-		coinType: override?.coinType ?? base.coinType,
+		// Precedence: per-chain override > credential-wide coin type > chain default.
+		coinType: override?.coinType ?? settings.coinType ?? base.coinType,
 		key: chainKey,
 		isCustom,
 	};
