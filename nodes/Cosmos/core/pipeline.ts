@@ -25,7 +25,7 @@ import {
 	type SignerData,
 	type TxExtension,
 } from '@cosmjs/stargate';
-import { connectComet, type CometClient } from '@cosmjs/tendermint-rpc';
+import type { CometClient } from '@cosmjs/tendermint-rpc';
 import { TxRaw } from 'cosmjs-types/cosmos/tx/v1beta1/tx';
 
 import { validateChainEndpoints, type LookupFn, type ResolvedChain } from './chains';
@@ -33,13 +33,19 @@ import { assertNotCw20ForExecute, type Cw20Cache } from './cw20';
 import {
 	ChainIdMismatchError,
 	errorMessageOf,
-	RpcConnectionError,
 	SequenceMismatchError,
 	SimulationError,
 	TxFailedError,
 } from './errors';
 import { computeFee, type Coin, type FeeBreakdown, type RestGet, type StdFee } from './fees';
 import { enforceAgentAllowlist, enforceLimits, type PlannedMovement } from './limits';
+import {
+	CONFIRMATION_GRACE_MS,
+	connectCometClient,
+	RPC_TIMEOUT_MS,
+	withDeadline,
+	type ConnectComet,
+} from './rpc';
 import type { WalletSettings } from './settings';
 
 // ---------------------------------------------------------------------------
@@ -479,6 +485,12 @@ export interface CosmjsConnectorOptions {
 	signer: OfflineDirectSigner;
 	/** Injectable DNS lookup for endpoint validation. */
 	lookup?: LookupFn;
+	/** Injectable CometBFT connect (tests); defaults to connectCometClient. */
+	connectComet?: ConnectComet;
+	/** Deadline per RPC call; defaults to RPC_TIMEOUT_MS. */
+	rpcTimeoutMs?: number;
+	/** Extra time for broadcast-and-wait on top of its timeout; defaults to CONFIRMATION_GRACE_MS. */
+	confirmationGraceMs?: number;
 }
 
 export interface CosmjsConnector {
@@ -488,37 +500,44 @@ export interface CosmjsConnector {
 }
 
 /**
- * Builds TxClients on @cosmjs: connectComet auto-detection (CometBFT 0.37/0.38/1.x),
- * SigningCosmWasmClient for signing, broadcasting and queries, and a separate tx query
- * extension for simulation with an explicit sequence (SigningCosmWasmClient.simulate
+ * Builds TxClients on @cosmjs: CometBFT auto-detection over a no-redirect RPC client
+ * (rpc.ts), SigningCosmWasmClient for signing, broadcasting and queries, and a separate tx
+ * query extension for simulation with an explicit sequence (SigningCosmWasmClient.simulate
  * always uses the committed sequence, which fails while our previous tx is in the mempool).
+ *
+ * Every call has a deadline (the pipeline holds the wallet lock meanwhile). A deadline
+ * error is not a BroadcastTxError, so for broadcasts the pipeline reports `pending`.
  */
 export function createCosmjsConnector(options: CosmjsConnectorOptions): CosmjsConnector {
 	let comet: CometClient | undefined;
 	let pending: Promise<TxClient> | undefined;
+	const rpcMs = options.rpcTimeoutMs ?? RPC_TIMEOUT_MS;
+	const graceMs = options.confirmationGraceMs ?? CONFIRMATION_GRACE_MS;
+	const connectComet = options.connectComet ?? connectCometClient;
 
 	const open = async (): Promise<TxClient> => {
 		const { chain, signer } = options;
 		await validateChainEndpoints(chain, options.settings, options.lookup);
 
-		const connected = await settle(connectComet(chain.rpc));
-		if (!connected.ok) throw new RpcConnectionError(errorMessageOf(connected.error));
-		comet = connected.value;
-		const status = await settle(comet.status());
-		if (!status.ok) throw new RpcConnectionError(errorMessageOf(status.error));
-		const version = status.value.nodeInfo.version;
-		if (/^0\.(?:[0-9]|[12][0-9]|3[0-6])\./.test(version)) {
-			throw new RpcConnectionError(`the node runs Tendermint/CometBFT ${version}`);
-		}
+		// Rejects with RpcConnectionError (transport, unsupported version) and disconnects itself.
+		comet = await connectComet(chain.rpc, { timeoutMs: rpcMs });
 
 		const client = SigningCosmWasmClient.createWithSigner(comet, signer);
 		const txQuery = QueryClient.withExtensions(comet, setupTxExtension);
+		const timed = <T>(promise: Promise<T>, label: string, ms = rpcMs): Promise<T> =>
+			withDeadline(promise, ms, label);
 
 		return {
-			getChainId: () => client.getChainId(),
+			getChainId: () => timed(client.getChainId(), 'Chain ID query'),
 			getAccountInfo: async (address) => {
-				const { accountNumber, sequence } = await client.getSequence(address);
-				return { accountNumber, sequence };
+				const account = await timed(client.getAccount(address), 'Account query');
+				if (!account) {
+					throw new Error(
+						`Account ${address} does not exist on ${chain.chainId} yet. ` +
+							'Send some tokens to it first. The transaction was not signed.',
+					);
+				}
+				return { accountNumber: account.accountNumber, sequence: account.sequence };
 			},
 			simulate: async (address, messages, memo, sequence) => {
 				const account = (await signer.getAccounts()).find((a) => a.address === address);
@@ -528,16 +547,26 @@ export function createCosmjsConnector(options: CosmjsConnectorOptions): CosmjsCo
 					value: Buffer.from(account.pubkey).toString('base64'),
 				};
 				const anyMsgs = messages.map((m) => client.registry.encodeAsAny(m));
-				const { gasInfo } = await txQuery.tx.simulate(anyMsgs, memo, pubkey, sequence);
+				const { gasInfo } = await timed(
+					txQuery.tx.simulate(anyMsgs, memo, pubkey, sequence),
+					'Simulation',
+				);
 				if (!gasInfo) throw new Error('Simulation returned no gas info');
 				return Number(gasInfo.gasUsed);
 			},
 			sign: async (address, messages, fee, memo, signerData) =>
-				TxRaw.encode(await client.sign(address, messages, fee, memo, signerData)).finish(),
-			broadcastSync: (tx) => client.broadcastTxSync(tx),
+				TxRaw.encode(
+					await timed(client.sign(address, messages, fee, memo, signerData), 'Signing'),
+				).finish(),
+			broadcastSync: (tx) => timed(client.broadcastTxSync(tx), 'Broadcast'),
 			broadcastAndWait: (tx, timeoutMs, pollIntervalMs) =>
-				client.broadcastTx(tx, timeoutMs, pollIntervalMs),
-			queryContractSmart: (contract, msg) => client.queryContractSmart(contract, msg),
+				timed(
+					client.broadcastTx(tx, timeoutMs, pollIntervalMs),
+					'Broadcast and confirmation',
+					timeoutMs + graceMs,
+				),
+			queryContractSmart: (contract, msg) =>
+				timed(client.queryContractSmart(contract, msg), 'Contract query'),
 		};
 	};
 

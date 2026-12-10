@@ -6,12 +6,13 @@
 
 import { CosmWasmClient } from '@cosmjs/cosmwasm';
 import { StargateClient } from '@cosmjs/stargate';
-import { connectComet, type CometClient } from '@cosmjs/tendermint-rpc';
+import type { CometClient } from '@cosmjs/tendermint-rpc';
 
 import { validateChainEndpoints, type ResolvedChain } from '../core/chains';
-import { ChainIdMismatchError, errorMessageOf, RpcConnectionError } from '../core/errors';
+import { ChainIdMismatchError } from '../core/errors';
 import type { Coin } from '../core/fees';
 import type { TxEvent } from '../core/pipeline';
+import { connectCometClient, RPC_TIMEOUT_MS, withDeadline, type ConnectComet } from '../core/rpc';
 import type { WalletSettings } from '../core/settings';
 
 /** Subset of @cosmjs IndexedTx the node outputs. */
@@ -38,38 +39,50 @@ export type ConnectReader = (
 	settings: Pick<WalletSettings, 'allowPrivateEndpoints'>,
 ) => Promise<ChainReader>;
 
-/** Tendermint < 0.37 is not supported by cosmjs 0.39. */
-const UNSUPPORTED_VERSION_RE = /^0\.(?:[0-9]|[12][0-9]|3[0-6])\./;
+export interface CosmjsReaderOptions {
+	/** Injectable CometBFT connect (tests); defaults to connectCometClient. */
+	connectComet?: ConnectComet;
+	/** Deadline per RPC call; defaults to RPC_TIMEOUT_MS. */
+	rpcTimeoutMs?: number;
+}
 
-/** Production reader on @cosmjs: validated endpoints, CometBFT auto-detection, chain ID check. */
-export const connectCosmjsReader: ConnectReader = async (chain, settings) => {
-	await validateChainEndpoints(chain, settings);
+/**
+ * Reader on @cosmjs: validated endpoints, CometBFT auto-detection over a no-redirect RPC
+ * client, chain ID check, and a deadline on every call.
+ */
+export function createCosmjsReader(options: CosmjsReaderOptions = {}): ConnectReader {
+	const connectComet = options.connectComet ?? connectCometClient;
+	const rpcMs = options.rpcTimeoutMs ?? RPC_TIMEOUT_MS;
+	return async (chain, settings) => {
+		await validateChainEndpoints(chain, settings);
+		// Rejects with RpcConnectionError (transport, unsupported version).
+		const comet = await connectComet(chain.rpc, { timeoutMs: rpcMs });
+		const opened = openReader(comet, chain, rpcMs);
+		opened.catch(() => comet.disconnect());
+		return opened;
+	};
+}
 
-	const comet: CometClient = await connectComet(chain.rpc).catch((error: unknown) =>
-		Promise.reject(new RpcConnectionError(errorMessageOf(error))),
-	);
-	const opened = openReader(comet, chain);
-	opened.catch(() => comet.disconnect());
-	return opened;
-};
+/** Production reader. */
+export const connectCosmjsReader: ConnectReader = createCosmjsReader();
 
-async function openReader(comet: CometClient, chain: ResolvedChain): Promise<ChainReader> {
-	const status = await comet
-		.status()
-		.catch((error: unknown) => Promise.reject(new RpcConnectionError(errorMessageOf(error))));
-	const version = status.nodeInfo.version;
-	if (UNSUPPORTED_VERSION_RE.test(version)) {
-		throw new RpcConnectionError(`the node runs Tendermint/CometBFT ${version}`);
-	}
+async function openReader(
+	comet: CometClient,
+	chain: ResolvedChain,
+	rpcMs: number,
+): Promise<ChainReader> {
+	const timed = <T>(promise: Promise<T>, label: string): Promise<T> =>
+		withDeadline(promise, rpcMs, label);
 	const bank = StargateClient.create(comet);
 	const wasm = CosmWasmClient.create(comet);
-	const actual = await bank.getChainId();
+	const actual = await timed(bank.getChainId(), 'Chain ID query');
 	if (actual !== chain.chainId) throw new ChainIdMismatchError(chain.chainId, actual);
 
 	return {
-		getAllBalances: async (address) => bank.getAllBalances(address),
-		getTx: async (hash) => bank.getTx(hash),
-		queryContractSmart: async (contract, msg) => wasm.queryContractSmart(contract, msg),
+		getAllBalances: async (address) => timed(bank.getAllBalances(address), 'Balance query'),
+		getTx: async (hash) => timed(bank.getTx(hash), 'Transaction query'),
+		queryContractSmart: async (contract, msg) =>
+			timed(wasm.queryContractSmart(contract, msg), 'Contract query'),
 		disconnect: () => comet.disconnect(),
 	};
 }

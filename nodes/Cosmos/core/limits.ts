@@ -10,6 +10,7 @@
  * literals: the build targets es2019).
  */
 
+import type { Coin } from './fees';
 import { hasOwn, type WalletSettings } from './settings';
 
 export interface PlannedMovement {
@@ -17,11 +18,6 @@ export interface PlannedMovement {
 	/** Native denom (e.g. `uluna`, `ibc/…`) or CW20 contract address. */
 	token: string;
 	/** Non-negative integer in base units. */
-	amount: string;
-}
-
-export interface Coin {
-	denom: string;
 	amount: string;
 }
 

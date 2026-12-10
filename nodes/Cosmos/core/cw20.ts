@@ -16,6 +16,8 @@
  * R21 protects against accidentally bypassing CW20 limits on real token contracts.
  */
 
+import { hasOwn, isPlainObject } from './settings';
+
 /** Smart query against a contract, e.g. CosmWasmClient.queryContractSmart. */
 export type SmartQuery = (contract: string, msg: Record<string, unknown>) => Promise<unknown>;
 
@@ -87,11 +89,9 @@ type ResponseShape = 'cw20' | 'not_cw20' | 'ambiguous';
 const CW20_FIELDS = ['symbol', 'decimals', 'total_supply'] as const;
 
 function classifyResponse(response: unknown): ResponseShape {
-	if (typeof response !== 'object' || response === null || Array.isArray(response)) {
-		return 'not_cw20';
-	}
-	const obj = response as Record<string, unknown>;
-	const present = CW20_FIELDS.filter((key) => Object.prototype.hasOwnProperty.call(obj, key));
+	if (!isPlainObject(response)) return 'not_cw20';
+	const obj = response;
+	const present = CW20_FIELDS.filter((key) => hasOwn(obj, key));
 	if (present.length === 0) return 'not_cw20';
 	// `name` is part of the CW20 spec but not required here: erring toward "CW20" means
 	// erring toward rejection.

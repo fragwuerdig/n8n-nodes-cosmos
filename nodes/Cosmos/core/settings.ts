@@ -119,7 +119,8 @@ function childPath(path: string, key: string | number): string {
 		: `${path}[${JSON.stringify(key)}]`;
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
+/** True for a non-null, non-array object (JSON object shape). */
+export function isPlainObject(value: unknown): value is Record<string, unknown> {
 	return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 

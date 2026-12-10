@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { executeCosmos } from '../../nodes/Cosmos/actions';
+import { TxFailedError } from '../../nodes/Cosmos/core/errors';
 import {
 	CONTRACT,
 	CREDENTIAL,
@@ -13,6 +14,7 @@ import {
 	RECIPIENT,
 	SENDER,
 	type FakeDeps,
+	txResult,
 	type Params,
 } from './helpers';
 
@@ -350,6 +352,62 @@ describe('Sequential items and continue on fail', () => {
 		expect(out[1].json.error).toMatch(/"Amount" must be a whole number/);
 		expect(out[2].json.status).toBe('success');
 		expect(deps.runTransaction.mock.calls.map(([r]) => r.movements[0].amount)).toEqual(['1', '3']);
+	});
+
+	it('does not fail the node after an earlier item was broadcast (Retry On Fail safety)', async () => {
+		deps.runTransaction.mockResolvedValueOnce(txResult({ status: 'success' }));
+		deps.runTransaction.mockRejectedValueOnce(new Error('simulation failed: out of gas'));
+		const [out] = await run([bankSend(), bankSend(), bankSend()], { continueOnFail: false });
+		expect(out).toHaveLength(3);
+		expect(out.map((o) => o.pairedItem)).toEqual([{ item: 0 }, { item: 1 }, { item: 2 }]);
+		expect(out[0].json.status).toBe('success');
+		expect(out[1].json.error).toMatch(/out of gas/);
+		expect(out[1].json.status).toBeUndefined();
+		expect(out[2].json.status).toBe('success');
+		expect(deps.runTransaction).toHaveBeenCalledTimes(3);
+	});
+
+	it.each(['pending', 'submitted'] as const)(
+		'treats status %s as broadcast for later items',
+		async (status) => {
+			deps.runTransaction.mockResolvedValueOnce(txResult({ status }));
+			const [out] = await run([bankSend(), bankSend({ amount: '1.5' })]);
+			expect(out[0].json.status).toBe(status);
+			expect(out[1].json.error).toMatch(/"Amount" must be a whole number/);
+		},
+	);
+
+	it('treats a TxFailedError as broadcast: later errors become error items', async () => {
+		deps.runTransaction.mockRejectedValueOnce(
+			new TxFailedError('checkTx', { txHash: 'EF'.repeat(32), code: 13, rawLog: 'fee' }),
+		);
+		// The failing item itself still throws (nothing was broadcast before it).
+		await expect(run([bankSend()])).rejects.toThrow(/code 13/);
+
+		deps.runTransaction.mockResolvedValueOnce(txResult());
+		deps.runTransaction.mockRejectedValueOnce(
+			new TxFailedError('deliverTx', { txHash: 'EF'.repeat(32), code: 5, height: 9 }),
+		);
+		deps.runTransaction.mockRejectedValueOnce(new Error('boom'));
+		const [out] = await run([bankSend(), bankSend(), bankSend()]);
+		expect(out[1].json).toMatchObject({ txHash: 'EF'.repeat(32), code: 5, height: 9 });
+		expect(out[1].json.description).toMatch(/fee was charged/);
+		expect(out[2].json.error).toBe('boom');
+	});
+
+	it('simulations do not count as broadcast', async () => {
+		deps.runTransaction.mockResolvedValueOnce(txResult({ status: 'simulated', txHash: null }));
+		await expect(run([bankSend(), bankSend({ amount: '1.5' })])).rejects.toThrow(
+			/"Amount" must be a whole number/,
+		);
+	});
+
+	it('still throws when an item fails before any broadcast (no Continue On Fail)', async () => {
+		deps.runTransaction.mockRejectedValueOnce(new Error('connection refused'));
+		await expect(
+			run([bankSend(), bankSend(), bankSend()], { continueOnFail: false }),
+		).rejects.toThrow(/connection refused/);
+		expect(deps.runTransaction).toHaveBeenCalledTimes(1);
 	});
 
 	it('runs items one after another (no overlap)', async () => {

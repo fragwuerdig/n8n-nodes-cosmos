@@ -143,6 +143,12 @@ function endpointSecretsOf(raw: Record<string, unknown>): string[] {
 export class CosmosSession {
 	readonly cw20Cache: Cw20Cache = createCw20Cache();
 	readonly isAgentTool: boolean;
+	/**
+	 * True once a transaction of this execution may have reached the chain (broadcast
+	 * attempted). executeCosmos then turns later item errors into error items instead of
+	 * failing the node, so "Retry On Fail" cannot re-send earlier items.
+	 */
+	broadcastReached = false;
 
 	private credentialPromise?: Promise<LoadedCredential | undefined>;
 	private secrets: RedactionSecrets = {};
@@ -194,6 +200,11 @@ export class CosmosSession {
 			);
 		}
 		return credential;
+	}
+
+	/** Records that signed bytes may have left the process in this execution. */
+	noteBroadcast(): void {
+		this.broadcastReached = true;
 	}
 
 	/** Secrets to redact from every error of this execution. */
@@ -377,8 +388,16 @@ export async function runWriteAction(
 		},
 		{ connect: connector.connect, restGet: session.deps.restGet, cw20Cache: session.cw20Cache },
 	);
+	if (BROADCAST_STATUSES.has(result.status)) session.noteBroadcast();
 	return toDataObject(result);
 }
+
+/** Pipeline statuses after which the transaction may be on the chain. */
+const BROADCAST_STATUSES: ReadonlySet<TxResult['status']> = new Set<TxResult['status']>([
+	'submitted',
+	'pending',
+	'success',
+]);
 
 /** Converts a value to plain JSON data (bigint → string, drops undefined). */
 export function toDataObject(value: unknown): IDataObject {

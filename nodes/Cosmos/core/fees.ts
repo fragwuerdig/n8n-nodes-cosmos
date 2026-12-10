@@ -10,7 +10,7 @@
  */
 
 import type { ResolvedChain } from './chains';
-import { hasOwn, type WalletSettings } from './settings';
+import { hasOwn, isPlainObject, type WalletSettings } from './settings';
 
 export interface Coin {
 	denom: string;
@@ -158,10 +158,6 @@ function joinUrl(base: string, path: string): string {
 	return `${base.replace(/\/+$/, '')}${path}`;
 }
 
-function isObject(value: unknown): value is Record<string, unknown> {
-	return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function unavailable(chain: ResolvedChain, detail: string): FeeError {
 	return new FeeError(
 		'unavailable',
@@ -206,12 +202,13 @@ async function fetchTerraClassicTax(
 	restGet: RestGet,
 ): Promise<TerraClassicTaxParams> {
 	const body = await fetchJson(chain, restGet, '/terra/tax/v1beta1/params');
-	const params = isObject(body) ? body.params : undefined;
-	if (!isObject(params) || !Array.isArray(params.gas_prices)) {
+	const params = isPlainObject(body) ? body.params : undefined;
+	if (!isPlainObject(params) || !Array.isArray(params.gas_prices)) {
 		throw unavailable(chain, 'unexpected tax params response shape');
 	}
 	const matches = params.gas_prices.filter(
-		(entry): entry is Record<string, unknown> => isObject(entry) && entry.denom === chain.feeDenom,
+		(entry): entry is Record<string, unknown> =>
+			isPlainObject(entry) && entry.denom === chain.feeDenom,
 	);
 	if (matches.length !== 1) {
 		throw unavailable(chain, `tax params contain no unique gas price for ${chain.feeDenom}`);
@@ -227,15 +224,15 @@ async function fetchTerraClassicTax(
 /** GET /osmosis/txfees/v1beta1/cur_eip_base_fee → `{"base_fee":"0.03…"}` */
 async function fetchOsmosisBaseFee(chain: ResolvedChain, restGet: RestGet): Promise<Dec> {
 	const body = await fetchJson(chain, restGet, '/osmosis/txfees/v1beta1/cur_eip_base_fee');
-	if (!isObject(body)) throw unavailable(chain, 'unexpected base fee response shape');
+	if (!isPlainObject(body)) throw unavailable(chain, 'unexpected base fee response shape');
 	return readDecField(chain, body.base_fee, 'base_fee');
 }
 
 /** GET /feemarket/v1/gas_price/{denom} → `{"price":{"denom":"uatom","amount":"0.005…"}}` */
 async function fetchFeemarketPrice(chain: ResolvedChain, restGet: RestGet): Promise<Dec> {
 	const body = await fetchJson(chain, restGet, `/feemarket/v1/gas_price/${chain.feeDenom}`);
-	const price = isObject(body) ? body.price : undefined;
-	if (!isObject(price)) throw unavailable(chain, 'unexpected feemarket response shape');
+	const price = isPlainObject(body) ? body.price : undefined;
+	if (!isPlainObject(price)) throw unavailable(chain, 'unexpected feemarket response shape');
 	if (price.denom !== chain.feeDenom) {
 		throw unavailable(chain, `feemarket price denom does not match ${chain.feeDenom}`);
 	}

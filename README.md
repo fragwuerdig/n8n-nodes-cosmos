@@ -167,7 +167,7 @@ Every coin of the final fee is checked against its cap. On Terra Classic, sendin
 - **Allowed keys:** `rpc`, `rest`, `coinType`.
 - **https only.**
 - **Address checks:** hosts that are or resolve to private, loopback, link-local, CGNAT or multicast addresses are rejected unless **Allow Private Endpoints** is on. The check runs after DNS resolution. It cannot stop DNS rebinding.
-- **No redirects:** REST requests do not follow redirects.
+- **No redirects:** RPC and REST requests do not follow redirects.
 - **Chain ID check:** the RPC endpoint must report the configured chain ID (see [Security model](#security-model)).
 
 ### Custom Chains
@@ -220,9 +220,9 @@ Example for the Terra Classic testnet `rebel-2` and the Osmosis testnet `osmo-te
 }
 ```
 
-- **Agent runs only:** applies only when the node runs as an AI agent tool, and only to **Contract Execute** and **Execute with CW20**. For Execute with CW20 the destination contract is checked.
+- **Agent runs only:** applies only when this Cosmos node is itself attached to an AI agent as a tool (its tool variant), and only to **Contract Execute** and **Execute with CW20**. For Execute with CW20 the destination contract is checked.
 - **Empty list:** if a chain has no entry or an empty list, agents cannot execute contracts on it.
-- **Normal workflow runs:** these ignore the allowlist.
+- **Normal workflow runs:** these ignore the allowlist. That includes a regular Cosmos node in a sub-workflow that an agent calls (for example via the *Call n8n Workflow* tool) and a node fed by agent output: it runs as a normal node and is bounded only by the limits and fee caps. Don't expose such sub-workflows to agents, or keep their credential's limits tight.
 
 ### Allow Private Endpoints
 
@@ -305,6 +305,13 @@ Write actions return:
   - `found: true` with `status: success` or `failed`: the transaction is settled.
   - `found: false`: it is not indexed yet, or it was dropped. Only re-send after you are sure it was dropped. The account sequence has moved on, or the tx has expired from the mempool.
 
+**Several items and *Retry on Fail*.** Items run one after another. n8n's *Retry on Fail* re-runs the whole node with all items, so a failing later item would re-send the items before it. To prevent that:
+
+- **Before any broadcast:** if an item fails and no earlier item of this run reached the broadcast, the node fails as usual (or returns an error item with *Continue On Fail*).
+- **After a broadcast:** once an item of this run returned `submitted`, `pending` or `success`, or failed with a CheckTx/DeliverTx error, the node no longer fails for later items. A failing item becomes an error item `{error, description, txHash?, code?, …}` paired with its input, and the remaining items still run. This applies even without *Continue On Fail*.
+- **What to do:** check the output for items with an `error` field (for example with an IF node) instead of relying on the node failing.
+- **Timeouts:** every RPC call has a deadline (30 seconds; for *Wait for Confirmation* the confirmation timeout plus 15 seconds). A deadline hit before the broadcast is an error; after the broadcast it gives `pending`.
+
 Read actions:
 
 - **Bank → Get Balance:** `{chainId, address, balances: [{denom, amount}]}`. Native tokens only. For CW20 balances use a Smart Query `{"balance": {"address": "…"}}`.
@@ -337,7 +344,7 @@ Read actions:
 
 - **Tool use:** the node can be used as a tool (`usableAsTool`).
 - **What protects you:** an agent can only choose node parameters. Limits, fee caps, endpoints, custom chains and the contract allowlist live in the credential, out of the agent's reach.
-- **Contracts:** an agent may execute only allowlisted contracts.
+- **Contracts:** an agent may execute only allowlisted contracts, and only when the Cosmos node itself is the agent's tool. A Cosmos node in a sub-workflow the agent calls (*Call n8n Workflow* tool), or one that receives agent output, is a normal node: the allowlist does not apply and only limits and fee caps protect the wallet. Don't expose such sub-workflows to agents, or keep their limits tight.
 - **Sends:** Bank Send and CW20 Send are not allowlisted. For agents, they are bounded only by the limits.
 - **Loops:** an agent can call a tool many times in one run. Size limits with that in mind, or keep agents on read actions.
 
@@ -372,7 +379,7 @@ It sends nothing anywhere else.
 
 - **Transport:** https only.
 - **Address checks:** no private, loopback or link-local addresses unless you allow them.
-- **No redirects:** REST redirects are refused.
+- **No redirects:** RPC and REST redirects are refused.
 - **Chain ID check:**
   - **Write actions:** after connecting, the RPC's chain ID must match the configured chain ID before simulation. A wrong or malicious endpoint therefore cannot reuse another chain's limits.
   - **Read actions:** they check the chain ID as well.
